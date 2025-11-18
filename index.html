@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数字媒体物理动画实验室</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --secondary: #8b5cf6;
+            --accent: #06b6d4;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            color: white;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            font-weight: 300;
+            font-size: 2.2em;
+        }
+        
+        .control-panel {
+            background: rgba(255,255,255,0.15);
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .control-group {
+            margin-bottom: 20px;
+        }
+        
+        .control-group h3 {
+            margin: 0 0 15px 0;
+            font-weight: 400;
+            color: var(--accent);
+        }
+        
+        .slider-container {
+            margin: 12px 0;
+        }
+        
+        .slider-container label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255,255,255,0.2);
+            outline: none;
+        }
+        
+        #physicsCanvas {
+            display: block;
+            margin: 0 auto;
+            background: radial-gradient(circle at center, #2c3e50, #1a1a2e);
+            border-radius: 10px;
+            border: 2px solid rgba(255,255,255,0.2);
+        }
+        
+        .physics-info {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .info-card {
+            background: rgba(255,255,255,0.1);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .info-value {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: var(--accent);
+            margin-top: 5px;
+        }
+        
+        button {
+            padding: 12px 24px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.3s ease;
+        }
+        
+        button:hover {
+            background: var(--secondary);
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 数字媒体物理动画实验室</h1>
+        
+        <div class="control-panel">
+            <div class="control-group">
+                <h3>🎛️ 运动参数</h3>
+                <div class="slider-container">
+                    <label>
+                        <span>发射速度: </span>
+                        <span id="velocityValue">50</span>
+                    </label>
+                    <input type="range" id="velocity" min="10" max="100" value="50">
+                </div>
+                
+                <div class="slider-container">
+                    <label>
+                        <span>发射角度: </span>
+                        <span id="angleValue">45°</span>
+                    </label>
+                    <input type="range" id="angle" min="0" max="90" value="45">
+                </div>
+                
+                <div class="slider-container">
+                    <label>
+                        <span>重力强度: </span>
+                        <span id="gravityValue">9.8</span>
+                    </label>
+                    <input type="range" id="gravity" min="1" max="20" value="9.8" step="0.1">
+                </div>
+            </div>
+            
+            <button onclick="launchParticle()" style="width:100%;">
+                🚀 发射粒子
+            </button>
+        </div>
+        
+        <canvas id="physicsCanvas" width="800" height="400"></canvas>
+        
+        <div class="physics-info">
+            <div class="info-card">
+                <div>当前位置</div>
+                <div class="info-value" id="position">(0, 0)</div>
+            </div>
+            <div class="info-card">
+                <div>当前速度</div>
+                <div class="info-value" id="velocityDisplay">0 m/s</div>
+            </div>
+            <div class="info-card">
+                <div>飞行时间</div>
+                <div class="info-value" id="flightTime">0.00 s</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class ParticleSystem {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.particles = [];
+                this.time = 0;
+                
+                this.setupEventListeners();
+            }
+            
+            setupEventListeners() {
+                document.getElementById('velocity').addEventListener('input', (e) => {
+                    document.getElementById('velocityValue').textContent = e.target.value;
+                });
+                
+                document.getElementById('angle').addEventListener('input', (e) => {
+                    document.getElementById('angleValue').textContent = e.target.value + '°';
+                });
+                
+                document.getElementById('gravity').addEventListener('input', (e) => {
+                    document.getElementById('gravityValue').textContent = e.target.value;
+                });
+            }
+            
+            launchParticle() {
+                const v0 = parseInt(document.getElementById('velocity').value);
+                const angle = parseInt(document.getElementById('angle').value);
+                const g = parseFloat(document.getElementById('gravity').value);
+                
+                const particle = {
+                    x: 50,
+                    y: this.canvas.height - 50,
+                    vx: v0 * Math.cos(angle * Math.PI / 180),
+                    vy: -v0 * Math.sin(angle * Math.PI / 180),
+                    radius: 8,
+                    color: `hsl(${Math.random() * 360}, 70%, 60%)`,
+                    trail: [],
+                    birthTime: this.time
+                };
+                
+                this.particles.push(particle);
+            }
+            
+            update(deltaTime) {
+                this.time += deltaTime;
+                const g = parseFloat(document.getElementById('gravity').value);
+                
+                // 清空画布
+                this.ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    
+                    // 物理运动计算
+                    p.x += p.vx * deltaTime;
+                    p.vy += g * deltaTime;
+                    p.y += p.vy * deltaTime;
+                    
+                    // 记录轨迹
+                    p.trail.push({x: p.x, y: p.y});
+                    if (p.trail.length > 30) {
+                        p.trail.shift();
+                    }
+                    
+                    // 绘制轨迹
+                    this.drawTrail(p);
+                    
+                    // 绘制粒子
+                    this.drawParticle(p);
+                    
+                    // 更新信息显示
+                    if (i === this.particles.length - 1) {
+                        this.updateDisplay(p);
+                    }
+                    
+                    // 移除超出画布的粒子
+                    if (p.y > this.canvas.height + 100 || p.x > this.canvas.width + 100) {
+                        this.particles.splice(i, 1);
+                    }
+                }
+            }
+            
+            drawParticle(p) {
+                this.ctx.save();
+                this.ctx.shadowColor = p.color;
+                this.ctx.shadowBlur = 15;
+                
+                this.ctx.fillStyle = p.color;
+                this.ctx.beginPath();
+                this.ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                this.ctx.fill();
+                
+                this.ctx.restore();
+            }
+            
+            drawTrail(p) {
+                if (p.trail.length < 2) return;
+                
+                this.ctx.strokeStyle = p.color;
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.moveTo(p.trail[0].x, p.trail[0].y);
+                
+                for (let i = 1; i < p.trail.length; i++) {
+                    this.ctx.lineTo(p.trail[i].x, p.trail[i].y);
+                }
+                this.ctx.stroke();
+            }
+            
+            updateDisplay(particle) {
+                const speed = Math.sqrt(particle.vx * particle.vx + particle.vy * particle.vy);
+                const flightTime = this.time - particle.birthTime;
+                
+                document.getElementById('position').textContent = 
+                    `(${particle.x.toFixed(1)}, ${particle.y.toFixed(1)})`;
+                document.getElementById('velocityDisplay').textContent = 
+                    `${speed.toFixed(1)} m/s`;
+                document.getElementById('flightTime').textContent = 
+                    `${flightTime.toFixed(2)} s`;
+            }
+        }
+
+        // 初始化系统
+        const canvas = document.getElementById('physicsCanvas');
+        const particleSystem = new ParticleSystem(canvas);
+        
+        // 动画循环
+        let lastTime = 0;
+        function animate(timestamp) {
+            const deltaTime = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+            
+            particleSystem.update(deltaTime);
+            requestAnimationFrame(animate);
+        }
+        
+        // 启动动画
+        animate(0);
+        
+        // 全局函数
+        function launchParticle() {
+            particleSystem.launchParticle();
+        }
+    </script>
+</body>
+</html>
